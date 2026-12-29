@@ -613,13 +613,17 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .rep{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.rep .b{padding:8px 4px}form.addn .b.f{width:auto;min-height:46px}.pl .addn{max-width:none}.acct{margin-bottom:0}#plist{margin-bottom:28px}.pl .addn input{flex:1}
 .ndot{position:absolute;top:8px;left:calc(50% + 8px);min-width:18px;border-radius:9px;background:var(--red);color:light-dark(#fff,#2a0806);font-size:12px;line-height:18px;text-align:center;padding:0 4px}
 #invite{max-width:620px;margin:auto;padding:28px 16px}#invite .card2{display:grid;gap:14px;margin-top:20px;padding:20px;border:1px solid var(--line);border-radius:20px}
+/* follows Google's sign-in button guidelines: their logo, white, dark grey text */
+.gb{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:50px;padding:0 16px;border:1px solid #747775;border-radius:25px;background:#fff;color:#1f1f1f;font:500 16px Roboto,Arial,sans-serif;cursor:pointer}.gb:disabled{opacity:.6}.gb:hover{background:#f7f8f8}
+#gmsg:empty{display:none}.tr{list-style:none;margin:0;padding:14px 16px;border-radius:14px;background:var(--sun);display:grid;gap:8px;font-size:15px}.tr li{padding-left:24px;position:relative}.tr li::before{content:"\\2713";position:absolute;left:0;color:var(--sea);font-weight:700}
 </style>`);
 
 // ---------- signing in ----------
 const start=async()=>{if(sb)return sb;if(!window.supabase)await js('vendor/supabase-2.121.0.js');sb=window.supabase.createClient(SBU,SBK,{auth:{flowType:'pkce',detectSessionInUrl:false}});return sb};
 const hex=u=>[...u].map(b=>b.toString(16).padStart(2,'0')).join(''),rnd=()=>hex(crypto.getRandomValues(new Uint8Array(24)));
-function signIn(why){say('Sign in',`<p>${esc(why||'Keep your plans and saved places on every phone you use, and invite people privately.')}</p><button class="b f" id="ggo">Continue with Google</button><p class="mut sm" id="gmsg" role="status"></p><p class="mut sm">We get your name, email address and picture from Google, and nothing else. <a style="color:var(--sea)" href="privacy.html" target="_blank">Privacy policy</a></p>`);
-const b=$('ggo');b.onclick=async()=>{b.disabled=true;$('gmsg').textContent='Opening Google…';try{const raw=rnd(),state=rnd(),hash=hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw))));
+function signIn(why){say('Sign in',`<p style="margin-top:-8px">${esc(why||'Keep your plans and saved places on every phone you use, and invite people privately.')}</p><button class="gb" id="ggo"><img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" width="20" height="20" alt=""><span>Continue with Google</span></button><p class="mut sm" id="gmsg" role="status"></p>
+<ul class="tr"><li>You sign in on Google\u2019s own page. We never see your password.</li><li>We get your name, email address and picture. Not your Gmail, contacts or files.</li><li>Nothing is posted or shared for you.</li></ul><p class="sm"><a style="color:var(--sea);font-weight:700" href="privacy.html" target="_blank">Privacy policy</a></p>`);
+const b=$('ggo');b.onclick=async()=>{b.disabled=true;$('gmsg').textContent='Taking you to accounts.google.com…';try{const raw=rnd(),state=rnd(),hash=hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw))));
 sessionStorage.twendeIn=JSON.stringify({raw,state,back:location.hash});
 location.assign('https://accounts.google.com/o/oauth2/v2/auth?'+new URLSearchParams({client_id:GID,redirect_uri:location.origin+'/',response_type:'id_token',scope:'openid email profile',nonce:hash,state,prompt:'select_account'}))}
 catch(e){b.disabled=false;$('gmsg').textContent="That didn't open. Turn off private browsing, or try Chrome or Safari."}}}
