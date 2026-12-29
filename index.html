@@ -578,22 +578,181 @@ $('f-towns').innerHTML=Object.keys(TR).sort().map(t=>`<option value="${esc(t)}">
 const town=v=>Object.keys(TR).find(t=>t.toLowerCase()===v.trim().toLowerCase()),spot=v=>{const t=town(v);return t?(T[t]||TC[t]||(p=>p&&[p.la,p.ln])(P.find(p=>p.town.startsWith(t)))||[]):[]};
 const PV='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.500"/><path d="m4 17 5-4 3 2 4-4 5 5"/></svg>';
 let pu;const prev=()=>{const f=$('f-img').files[0];if(pu)URL.revokeObjectURL(pu);pu=f&&URL.createObjectURL(f);$('f-prev').innerHTML=f?`<img src="${pu}" alt="Your picture">`:PV+($('f-type').value==='event'?'Add a poster':'Add a photo')};
+const TX={hide:'The invite leaves out the place. Send it to each person once they say yes.',foot:'For now, only you can see what you add.'};
 const sync=()=>{const ty=$('f-type').value,pr=ty==='private',v=ty!=='place',H=(q,h)=>document.querySelectorAll(q).forEach(e=>{e.hidden=h;e.style.display=h?'none':e.matches('div:has(>.pair)')||e.matches('[data-pvonly],.pair')?'grid':''});
 H('[data-evonly]',!v);H('[data-plonly]',v);H('[data-pubonly]',pr);H('[data-pvonly]',!pr);$('f-date').required=v;$('f-date').min=day(0);$('f-town').required=$('f-tip').required=!pr;$('f-pl').textContent=ty==='event'?'Poster':'Photo';
 $('f-sub').textContent=pr?'A birthday, a dinner, a family trip. Only you and the people you tell will know.':'Know somewhere good? Tell the others about it.';$('f-nl').textContent=pr?'What is it?':'Name';$('f-vl').textContent=pr?'Where':'Venue';$('f-venue').placeholder=pr?'Address, or how to find it':'';
-$('f-hn').textContent=$('f-hide').value==='1'?'The invite leaves out the place. Send it to each person once they say yes.':'Anyone who sees the message will see the place.';
-$('f-go').textContent=pr?'Create private event':'Send for approval';$('f-ft').textContent=pr?'It goes straight to your Plans and never shows in Explore.':'For now, only you can see what you add.';document.querySelector('#add .wait').hidden=pr;document.querySelector('#add .wait').style.display=pr?'none':'';if(!$('f-img').files[0])prev();
+$('f-hn').textContent=$('f-hide').value==='1'?TX.hide:'Anyone who sees the message will see the place.';
+$('f-go').textContent=pr?'Create private event':'Send for approval';$('f-ft').textContent=pr?'It goes straight to your Plans and never shows in Explore.':TX.foot;document.querySelector('#add .wait').hidden=pr;document.querySelector('#add .wait').style.display=pr?'none':'';if(!$('f-img').files[0])prev();
 document.querySelectorAll('[data-seg]').forEach(g=>{const e=$(g.dataset.seg),o=[...e.options];if(!g.children.length)g.innerHTML=o.map(o=>`<button type="button" data-segv="${o.value}">${esc(o.text)}</button>`).join('');[...g.children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.segv===e.value))})};
 F.forEach(f=>{if(f.id in S.draft)f.type==='checkbox'?f.checked=S.draft[f.id]:f.value=S.draft[f.id]});sync();$('f-img').onchange=prev;
 $('f-town').addEventListener('input',e=>{const t=town(e.target.value);if(t)$('f-reg').value=TR[t]});
 $('form').oninput=()=>{sync();S.draft=Object.fromEntries(F.map(f=>[f.id,f.type==='checkbox'?f.checked:f.value]));save()};
 $('form').onsubmit=async e=>{e.preventDefault();if($('f-type').value==='private'){const g=i=>$('f-'+i).value.trim(),pf=$('f-img').files[0],id='t'+Date.now();if(!g('name'))return $('f-name').focus();
-S.plans.push({id,pid:'',own:1,n:g('name'),town:'',date:g('date'),time:g('time'),venue:g('venue'),note:g('note'),hide:+g('hide'),who:{You:1}});S.draft={};e.target.reset();prev();sync();save();draw();toast('Private event created');go('plans');if(pf&&await setImg(id,pf))draw();return}const fm=e.target,id='u'+Date.now(),pf=$('f-img').files[0];const v=i=>$('f-'+i).value.trim(),ev=v('type')==='event',[la,ln]=spot(v('town')),u=/^https?:\/\//.test(v('url'))?v('url'):'',tg=F.filter(f=>f.type==='checkbox'&&f.checked).map(f=>f.value).join('');
+if(pf){$('f-go').disabled=true;await setImg(id,pf);$('f-go').disabled=false}S.plans.push({id,pid:'',own:1,n:g('name'),town:'',date:g('date'),time:g('time'),venue:g('venue'),note:g('note'),hide:+g('hide'),who:{You:1}});S.draft={};e.target.reset();prev();sync();save();draw();toast('Private event created');go('plans');return}const fm=e.target,id='u'+Date.now(),pf=$('f-img').files[0];const v=i=>$('f-'+i).value.trim(),ev=v('type')==='event',[la,ln]=spot(v('town')),u=/^https?:\/\//.test(v('url'))?v('url'):'',tg=F.filter(f=>f.type==='checkbox'&&f.checked).map(f=>f.value).join('');if(pf){$('f-go').disabled=true;await setImg(id,pf);$('f-go').disabled=false}
 S.queue.unshift({id,n:v('name'),town:town(v('town'))||v('town'),r:+v('reg'),la,ln,...(ev?{ev:1,date:v('date'),end:v('date'),time:v('time')&&t12(v('time')),venue:v('venue'),...(u?{url:u}:{})}:{}),sc:tg.includes('g')?'play':tg.includes('b')?'beach':tg.includes('w')?'savanna':tg.includes('s')?'track':tg.includes('h')||tg.includes('m')?'city':tg.includes('o')?'forest':'mountain',tg,fee:+v('fee'),f4:ev?0:+v('road'),ab:'',tip:v('tip'),src:v('by')||'Friends and family'});
-S.draft={};fm.reset();prev();sync();save();draw();toast('Sent for approval');go('review');if(pf&&await setImg(id,pf))draw()};
+S.draft={};fm.reset();prev();sync();save();draw();toast('Sent for approval');go('review')};
 $('cal').innerHTML=[['July to October','Wildebeest migration','Maasai Mara'],['September','Concours of Elegance','Classic cars and motorcycles, Nairobi'],['November','Lamu Cultural Festival','Dhow and donkey races, Swahili crafts']].map(([a,b,c])=>`<li><b>${a}</b><span><b>${b}</b><br><span class="mut">${c}</span></span></li>`).join('');
 draw();route();addEventListener('hashchange',route);
 store();keepNote();connect();
+// Website only: Google sign-in, shared plans and invites, approvals. tools/build_web.sh puts this inside the app's own script block.
+// Every rule about who sees what is enforced by the database (supabase/migrations). This file only shows and sends.
+const SBU='https://dbtugsposvbwvqxbanpo.supabase.co',SBK='sb_publishable_SPds7lNbRP5F6qxMO8nxiQ_gxzsDoq8',GID='1008054952733-3cin88phllt99b5a36kaoi85psosi8sc.apps.googleusercontent.com';
+// PREVIEW: sign-in stays hidden until someone opens /?signin=1 on that phone. Set to false to show it to everyone.
+const PREVIEW=true;
+let sb=null,me=null,admin=false,myName='',inv=null,chain=Promise.resolve(),known=new Map(),asked=null;
+const token=()=>(/^#i=([0-9a-f]{64})$/.exec(location.hash)||[])[1];
+let on=!PREVIEW;try{if(/[?&]signin=1(&|$)/.test(location.search))localStorage.twendeOn='1';on=on||localStorage.twendeOn==='1'}catch(e){}
+const js=u=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>{s.remove();no(new Error('load'))};document.head.append(s)});
+const must=r=>{if(r.error)throw r.error;return r.data};
+const oops=e=>{console.warn(e?.code||e?.message);toast(navigator.onLine===false?"You're offline. This will be sent when you're back.":"That didn't go through. Check your connection and try again.")};
+const say=(t,h)=>{$('pic').innerHTML='';$('body').innerHTML=`<h2 id="dt" style="padding-right:90px;min-height:44px;display:flex;align-items:center">${esc(t)}</h2>${h}`;if(!$('dlg').open)$('dlg').showModal();$('dlg').scrollTop=0};
+document.head.insertAdjacentHTML('beforeend',`<style>
+.acct{display:grid;gap:10px;padding:16px;border-radius:16px;background:var(--sun);max-width:620px}.acct.line{display:flex;justify-content:space-between;align-items:center;padding:4px 14px}
+.lkb{min-height:44px;padding:0;border:0;background:none;color:var(--sea);font-weight:700;cursor:pointer;justify-self:start;text-align:left}
+.rep{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.rep .b{padding:8px 4px}form.addn .b.f{width:auto;min-height:46px}.pl .addn{max-width:none}.acct{margin-bottom:0}#plist{margin-bottom:28px}.pl .addn input{flex:1}
+.ndot{position:absolute;top:8px;left:calc(50% + 8px);min-width:18px;border-radius:9px;background:var(--red);color:light-dark(#fff,#2a0806);font-size:12px;line-height:18px;text-align:center;padding:0 4px}
+#invite{max-width:620px;margin:auto;padding:28px 16px}#invite .card2{display:grid;gap:14px;margin-top:20px;padding:20px;border:1px solid var(--line);border-radius:20px}#gbtn{min-height:44px;color-scheme:light}
+</style>`);
+
+// ---------- signing in ----------
+const start=async()=>{if(sb)return sb;if(!window.supabase)await js('vendor/supabase-2.121.0.js');sb=window.supabase.createClient(SBU,SBK,{auth:{flowType:'pkce'}});return sb};
+async function signIn(why){say('Sign in',`<p>${esc(why||'Keep your plans and saved places on every phone you use, and invite people privately.')}</p><div id="gbtn"></div><p class="mut sm" id="gmsg">Loading…</p><p class="mut sm">We get your name, email address and picture from Google, and nothing else. <a style="color:var(--sea)" href="privacy.html" target="_blank">Privacy policy</a></p>`);
+try{await start();if(!window.google?.accounts?.id)await js('https://accounts.google.com/gsi/client');
+const raw=[...crypto.getRandomValues(new Uint8Array(24))].map(b=>b.toString(16).padStart(2,'0')).join(''),hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw)))].map(b=>b.toString(16).padStart(2,'0')).join('');
+if(!$('gbtn'))return;
+google.accounts.id.initialize({client_id:GID,nonce:hash,ux_mode:'popup',callback:async r=>{if($('gmsg'))$('gmsg').textContent='Signing you in…';try{const d=must(await sb.auth.signInWithIdToken({provider:'google',token:r.credential,nonce:raw}));await enter(d.user,true)}catch(e){console.warn(e?.message);if($('gmsg'))$('gmsg').textContent="Sign-in didn't work. Please try again."}}});
+google.accounts.id.renderButton($('gbtn'),{type:'standard',theme:'outline',size:'large',shape:'pill',text:'continue_with',width:Math.min(320,innerWidth-60)});$('gmsg').textContent=''}
+catch(e){if($('gmsg'))$('gmsg').textContent="Google's button didn't load. Check your connection, or open this page in Chrome or Safari."}}
+
+// someone who signs in from an invite gets the shared features too
+function turnOn(){on=true;try{if(PREVIEW)localStorage.twendeOn='1'}catch(e){}TX.hide='Guests see the place only after they tap Going.';TX.foot='It’s checked first, then everyone can see it.';if(!S.draft['f-hide'])$('f-hide').value='1';sync()}
+async function enter(user,fresh){me=user;turnOn();
+if(S.cloud?.uid!==me.id){S.plans=S.plans.filter(p=>!p.cloud);S.cloud={uid:me.id,saved:[]};store()}
+try{const[pr,ad]=await Promise.all([sb.from('profiles').select('name').eq('id',me.id).maybeSingle(),sb.rpc('am_i_admin')]);admin=!!must(ad);myName=must(pr)?.name||''}catch(e){if(fresh)oops(e)}
+if(!myName&&fresh){const m=me.user_metadata||{};say('What should people call you?',`<p>This is the name on your invites.</p><form class="addn" id="nm" style="max-width:none"><input id="nmi" maxlength="40" required aria-label="Your name" autocomplete="name" value="${esc((m.given_name||m.name||m.full_name||'').slice(0,40))}"><button class="b f">Save</button></form>`);return}
+if(fresh){if($('dlg').open)$('dlg').close();toast('Signed in as '+myName)}
+await done()}
+async function done(){push();await chain;await load();const t=token();if(t){try{await sb.rpc('claim_invite',{token:t});await load()}catch(e){}showInvite()}}
+async function leave(){await chain.catch(()=>{});try{await sb.auth.signOut({scope:'local'})}catch(e){}
+me=null;admin=false;myName='';known.clear();for(const p of S.plans)if(p.cloud)delete IM[p.id];S.plans=S.plans.filter(p=>!p.cloud);S.saved=[];S.queue=[];S.cloud=null;store();try{google.accounts.id.disableAutoSelect()}catch(e){}$('dlg').close();draw();keepNote2();toast('Signed out. Your lists are safe in your account.')}
+
+// ---------- shared content ----------
+const str=(v,n)=>typeof v==='string'?v.slice(0,n):'',num=v=>typeof v==='number'&&isFinite(v)?v:null,isDay=v=>/^\d{4}-\d\d-\d\d$/.test(v||'')&&!isNaN(new Date(v+'T12:00'));
+const SC=['forest','mountain','savanna','city','lake','beach','falls','gorge','track','desert','play'];
+const clean=x=>{const d=x.data&&typeof x.data==='object'?x.data:{},ev=x.kind==='event',r=num(d.r);if(ev&&!isDay(x.starts_on))return null;
+return{id:x.id,n:str(x.name,120),town:str(x.town,60),r:Number.isInteger(r)&&R[r]?r:0,la:num(d.la),ln:num(d.ln),...(ev?{ev:1,date:x.starts_on,end:x.ends_on||x.starts_on,time:str(d.time,40),venue:str(d.venue,120)}:{}),url:/^https?:\/\//.test(d.url||'')?str(d.url,300):'',
+sc:SC.includes(d.sc)?d.sc:'mountain',tg:[...str(d.tg,12)].filter(c=>C[c]).join(''),fee:d.fee?1:0,f4:d.f4?1:0,ab:str(d.ab,400),tip:str(d.tip,300),src:str(d.src,60)||'Friends and family',...(d.pr?{pr:str(d.pr,60)}:{}),ph:d.ph?1:0,by:x.created_by}};
+const b64=b=>new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=no;f.readAsDataURL(b)});
+const pics=new Map(),pic=async(id,path)=>{if(IM[id]||pics.has(path))return;pics.set(path,1);try{const b=must(await sb.storage.from('photos').download(path));IM[id]=(await b64(b)).replace(/^data:[^;,]*/,'data:image/jpeg');return 1}catch(e){pics.delete(path)}};
+const blob=async d=>(await fetch(d)).blob(),putPic=async(path,d)=>{const f=sb.storage.from('photos');await f.remove([path]);must(await f.upload(path,await blob(d),{contentType:'image/jpeg'}))};
+const planRow=p=>{const host=p.owner_id===me.id,gs=(p.guests||[]).map(g=>({id:g.id,name:str(g.name,40),reply:g.reply,joined:!!g.user_id,mine:g.user_id===me.id})),pl=Array.isArray(p.plan_places)?p.plan_places[0]:p.plan_places;
+return{id:'c-'+p.id,cid:p.id,cloud:1,pid:p.listing_id||'',own:p.listing_id?0:1,n:str(p.title,120),town:'',date:p.on_date,time:(p.start_time||'').slice(0,5),venue:str(pl?.place,200),note:str(p.note,500),hide:p.hide_place?1:0,host,hostName:str(p.host_name,40),guests:gs,reply:gs.find(g=>g.mine)?.reply||'',cancelled:p.cancelled,who:{}}};
+async function load(){await start();
+const[ls,sv,pl]=await Promise.all([sb.from('listings').select('*').in('status',['approved','pending']).order('created_at',{ascending:false}).limit(1000),me?sb.from('saved_items').select('listing_id').limit(1000):{data:[]},me?sb.from('plans').select('*,guests(id,name,reply,user_id,created_at),plan_places(place)').eq('visibility','invited').order('on_date').limit(300):{data:[]}]);
+const L=must(ls),R1=must(sv).map(x=>x.listing_id),PL=must(pl);
+S.added=L.filter(x=>x.status==='approved').map(clean).filter(Boolean);
+if(me){S.queue=[...S.queue.filter(p=>/^u/.test(p.id)&&!L.some(x=>x.id===p.id)&&!known.has(p.id)),...L.filter(x=>x.status==='pending'&&(admin||x.created_by===me.id)).map(clean).filter(Boolean)];known=new Map(L.map(x=>[x.id,x.status]));
+const b=S.cloud.saved,rs=new Set(R1);S.saved=[...new Set([...S.saved.filter(i=>rs.has(i)||!b.includes(i)),...R1.filter(i=>S.saved.includes(i)||!b.includes(i))])];S.cloud.saved=R1;
+S.plans=[...S.plans.filter(p=>!p.cloud),...PL.filter(p=>isDay(p.on_date)).map(p=>{p.guests?.sort((a,b)=>a.created_at<b.created_at?-1:1);return planRow(p)})]}
+else S.queue=S.queue.filter(p=>/^u/.test(p.id));
+store();draw();keepNote2();
+Promise.all([...S.added.filter(p=>p.ph).map(p=>pic(p.id,`listing/${p.id}/cover.jpg`)),...(admin?S.queue.filter(p=>p.ph&&p.by).map(p=>pic(p.id,`suggest/${p.by}/${p.id}.jpg`)):[]),...(me?S.plans.filter(p=>p.cloud&&p.own&&p.date>=day(0)).map(async p=>{if(IM[p.id])return;const f=await sb.storage.from('photos').list('plan/'+p.cid);return f.data?.some(x=>x.name==='cover.jpg')?pic(p.id,`plan/${p.cid}/cover.jpg`):0}):[])]).then(a=>a.some(Boolean)&&draw()).catch(()=>{});
+if(S.saved.some(i=>!R1.includes(i)))push()}
+const keepNote2=()=>{const e=$('keep');if(e&&on)e.textContent=me?'Your saved list and plans are kept privately in your account.':'Your saved list and plans are kept on this phone. Sign in to keep them in your account.'};
+
+// sends whatever changed on this phone; called by save()
+async function send(){if(!me||!myName)return;let again=false;const b=S.cloud.saved;
+for(const i of S.saved.filter(i=>!b.includes(i))){const r=await sb.from('saved_items').insert({listing_id:i});if(r.error&&r.error.code!=='23505')throw r.error;S.cloud.saved=[...S.cloud.saved,i]}
+for(const i of b.filter(i=>!S.saved.includes(i))){must(await sb.from('saved_items').delete().eq('listing_id',i));S.cloud.saved=S.cloud.saved.filter(x=>x!==i)}
+for(const p of S.plans.filter(p=>!p.cloud&&p.n&&isDay(p.date))){p.cid=p.cid||crypto.randomUUID();store();const own=p.own?1:0,x=own?null:get(p.pid);
+const r=await sb.from('plans').insert({id:p.cid,host_name:myName,title:p.n.slice(0,120),listing_id:own?null:p.pid,on_date:p.date,start_time:own&&p.time||null,note:(p.note||'').slice(0,500)||null,hide_place:own?!!p.hide:false});if(r.error&&r.error.code!=='23505')throw r.error;
+const v=own?p.venue:[x?.venue,x?.town||p.town].filter(Boolean).join(', ');if(v){const q=await sb.from('plan_places').insert({plan_id:p.cid,place:v.slice(0,200)});if(q.error&&q.error.code!=='23505')throw q.error}
+if(!r.error)for(const[k,go]of Object.entries(p.who||{}))if(k!=='You'&&k.trim()){must(await sb.rpc('create_invite',{plan:p.cid,guest_name:k.slice(0,40)}));if(go)must(await sb.from('guests').update({reply:'going'}).eq('plan_id',p.cid).eq('name',k.trim().slice(0,40)))}
+if(IM[p.id]&&own){try{await putPic(`plan/${p.cid}/cover.jpg`,IM[p.id])}catch(e){}delete IM[p.id];try{localStorage.removeItem(PK+p.id)}catch(e){}}
+S.plans=S.plans.filter(q=>q.id!==p.id);store();again=true}
+for(const p of S.queue.filter(p=>/^u/.test(p.id)&&!known.has(p.id))){const im=IM[p.id];if(im)await putPic(`suggest/${me.id}/${p.id}.jpg`,im);const{id,n,town,ev,date,end,...data}=p;
+const r=await sb.from('listings').insert({id,kind:ev?'event':'place',name:n,town,starts_on:ev?date:null,ends_on:ev?end||date:null,data:{...data,...(im?{ph:1}:{})}});if(r.error&&r.error.code!=='23505')throw r.error;known.set(id,'pending');again=true}
+if(admin)for(const[id,was]of known){const now=S.added.some(p=>p.id===id)?'approved':S.queue.some(p=>p.id===id)?'pending':'rejected';if(now===was)continue;
+if(now==='approved'&&IM[id])try{await putPic(`listing/${id}/cover.jpg`,IM[id])}catch(e){}
+must(await sb.from('listings').update({status:now}).eq('id',id));known.set(id,now)}
+store();if(again)await load()}
+push=async()=>{if(!me)return;chain=chain.then(send).catch(oops);return chain};
+
+// ---------- plans ----------
+const RP2={going:'going',maybe:'maybe',no:"can't come",waiting:'no reply yet'},cp=id=>S.plans.find(p=>p.cid===id),when=p=>fmt(p.date,{weekday:'long',day:'numeric',month:'long'})+(p.time?', '+t12(p.time):'');
+const act=(d,t,c='b')=>`<button class="${c}" data-c="${d}">${t}</button>`,link=t=>location.origin+'/#i='+t;
+const mapL=v=>/https?:|online|zoom/i.test(v)?'':`<a class="lk" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(v+', Kenya')}">Directions</a>`;
+const place=p=>p.venue?`<p class="mut">${esc(p.venue)}</p>${mapL(p.venue)}`:`<p class="mut">${p.host?'No place added yet':p.hide&&p.reply!=='going'?'The place shows once you say you\u2019re going.':'The host hasn\u2019t added the place yet.'}</p>`;
+const replies=(p,k)=>`<div class="rep">${[['going','Going'],['maybe','Maybe'],['no',"Can't go"]].map(([v,t])=>`<button class="b${p.reply===v?' f':''}" aria-pressed="${p.reply===v}" data-c="${k}|${v}">${t}</button>`).join('')}</div>`;
+const crowd=p=>p.guests.map(g=>{const s=`<i aria-hidden="true">${g.reply==='going'?'✓':esc([...g.name][0].toUpperCase())}</i><span>${esc(g.mine?'You':g.name)} <small>${RP2[g.reply]}</small></span>`;return p.host?`<button class="pn" aria-pressed="${g.reply==='going'}" data-c="guest|${p.cid}|${g.id}">${s}</button>`:`<span class="pn" style="cursor:auto" ${g.reply==='going'?'aria-pressed="true"':''}>${s}</span>`}).join('');
+const face2=p=>{const x=p.own?null:get(p.pid),b=p.cancelled?'Cancelled':until(p.date);return x?`<button class="pp" data-open="${esc(p.pid)}" aria-label="See ${esc(p.n)}">${art(x)}<em>${b}</em></button>`:`<div class="pp" style="cursor:auto">${art(face(p))}<em>${b}</em></div>`};
+const pcard=p=>{const n=p.guests.filter(g=>g.reply==='going').length+1,i=p.cid;return `<article class="pl">${face2(p)}<div><h2>${esc(p.n)}</h2><p>${when(p)}</p>${p.host?'':`<p class="mut">Hosted by ${esc(p.hostName)}</p>`}${place(p)}${p.note?`<p>${esc(p.note)}</p>`:''}${p.cancelled?`<p class="warn">${p.host?'You cancelled this. Your guests can see that.':'This has been cancelled.'}</p>`:p.host&&p.hide&&p.venue?'<p class="sm mut">Guests see the place only after they tap Going.</p>':''}</div>
+${p.guests.length?`<div><p class="sm mut" style="margin-bottom:8px">${n===1?'1 person going':n+' people going'}</p><div class="who">${crowd(p)}</div></div>`:''}
+${p.cancelled?act((p.host?'del|':'quit|')+i,'Remove from my plans','tx'):p.host?`<form class="addn" data-cinv="${i}"><input placeholder="Who are you inviting?" aria-label="Name of the person to invite" maxlength="40" autocomplete="off" required><button class="b f">Invite</button></form>
+<details><summary>Edit or cancel</summary><form data-cedit="${i}" style="display:grid;gap:14px;padding:6px 0 4px">${p.own?`<label>What is it?<input name="n" maxlength="80" required value="${esc(p.n)}"></label>`:''}<label>Date<input name="date" type="date" required min="${day(0)}" value="${p.date}"></label><label>Start time<input name="time" type="time" value="${esc(p.time)}"></label><label>${p.own?'Where':'Meeting place'}<input name="venue" maxlength="200" value="${esc(p.venue)}"></label><label>Guests see the place<select name="hide" style="margin-top:6px"><option value="0">Straight away</option><option value="1"${p.hide?' selected':''}>After they say they’re going</option></select></label><label>Note for guests<input name="note" maxlength="300" value="${esc(p.note)}"></label><button class="b f">Save changes</button>${p.own?`<span class="b up" style="justify-self:start">${IM[p.id]?'Change photo':'Add a photo'}<input type="file" accept="image/*" data-cpic="${i}" aria-label="Photo for this event"></span>`:''}</form>${act((p.guests.length?'cancel|':'del|')+i,p.guests.length?'Cancel this event':'Remove this event','tx')}</details>`:`${replies(p,'reply|'+i)}${act('quit|'+i,'Remove from my plans','tx')}`}</article>`};
+const pbase=plans,sbase=savedv,rbase=review;
+const acct=()=>me?`<div class="acct line"><span>Signed in as <b>${esc(myName||'you')}</b></span>${act('me','Account','lkb')}</div>`:`<div class="acct"><b>Plan together</b><span>Sign in to invite people privately and see who’s coming.</span>${act('in','Sign in','b f')}</div>`;
+plans=()=>{if(!on)return pbase();const all0=S.plans;if(!me){pbase();$('plist').insertAdjacentHTML('afterbegin',acct());return}
+S.plans=[];try{pbase()}finally{S.plans=all0}
+const a=all0.filter(p=>p.n).sort((x,y)=>x.date<y.date?-1:1),up=a.filter(p=>p.date>=day(0)&&p.reply!=='no'),w=up.filter(p=>p.cloud&&!p.host&&p.reply==='waiting'&&!p.cancelled),rest=up.filter(p=>p.cloud&&!w.includes(p)),past=a.filter(p=>p.date<day(0)).reverse(),no=a.filter(p=>p.date>=day(0)&&p.reply==='no'),snd=up.filter(p=>!p.cloud);
+$('psub').textContent=w.length?'You have '+(w.length===1?'an invite':w.length+' invites')+' waiting.':up.length?'Only you and the people you invite can see these.':'Pick somewhere, choose a date and invite your people.';
+$('plist').innerHTML=acct()+(w.length?`<div style="display:grid;gap:34px"><h2>Waiting for your reply</h2>${w.map(pcard).join('')}</div>`:'')+(w.length&&rest.length?'<h2>Coming up</h2>':'')+rest.map(pcard).join('')+snd.map(p=>`<p class="mut">Saving ${esc(p.n)}…</p>`).join('')+(no.length?`<div><h2>You can’t make it</h2>${no.map(p=>`<p style="margin-top:10px"><b>${esc(p.n)}</b>, ${fmt(p.date)}<br>${act('reply|'+p.cid+'|maybe','Change to maybe','lkb')}</p>`).join('')}</div>`:'');
+$('ppast').innerHTML=past.length?`<h2 style="margin-top:38px">Been there</h2>${past.map(p=>`<p style="padding:12px 0;border-top:1px solid var(--line)"><b>${esc(p.n)}</b><br><span class="mut sm">${fmt(p.date,{day:'numeric',month:'short',year:'numeric'})}</span></p>`).join('')}`:'';
+const nav=document.querySelector('nav a[href="#plans"]');nav.querySelector('.ndot')?.remove();if(w.length)nav.insertAdjacentHTML('beforeend',`<span class="ndot" aria-label="${w.length} waiting">${w.length}</span>`)};
+savedv=()=>{const a=S.plans;S.plans=a.filter(p=>!p.cloud||!p.cancelled&&(p.host||/going|maybe/.test(p.reply)));try{sbase()}finally{S.plans=a}if(on)$('sgo').insertAdjacentHTML('afterbegin',me?'':'<div style="margin-bottom:28px">'+acct()+'</div>')};
+review=()=>{rbase();if(!on)return;const h=document.querySelector('#review h1'),q=h.nextElementSibling;h.textContent=admin?'Waiting for you':'Waiting for approval';q.textContent=admin?'Nothing goes live until you approve it.':'Everything is checked before others can see it.';if(!admin){document.querySelectorAll('#queue [data-ok]').forEach(b=>b.parentNode.remove());if(!S.queue.length)$('queue').innerHTML='<p class="mut">Nothing waiting. Places and events you send in will show here until they’re checked.</p>'}};
+
+const share=(p,g,t)=>{const u=link(t),m=`Hi ${g}, you're invited: ${p.n}\n${when(p)}\nSee the details and tell me if you're coming. This link is just for you:\n${u}`;say(`Invite for ${g}`,`<p>Send this to ${esc(g)} only. The first person to sign in with it keeps it.</p><a class="b f" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(m)}">Send on WhatsApp</a><button class="b" data-c="copy" data-t="${esc(m)}">Copy the message</button>`)};
+async function reload(){chain=chain.then(load);await chain}
+document.addEventListener('submit',async e=>{const f=e.target;
+if(f.id==='nm'){e.preventDefault();const n=$('nmi').value.trim();if(!n)return;try{must(await sb.from('profiles').upsert({id:me.id,name:n}));myName=n;$('dlg').close();toast('Welcome, '+n);await done()}catch(x){oops(x)}return}
+if(f.dataset.cinv){e.preventDefault();const p=cp(f.dataset.cinv),i=f.querySelector('input'),n=i.value.trim(),b=f.querySelector('button');if(!n||b.disabled)return;b.disabled=true;try{const t=must(await sb.rpc('create_invite',{plan:p.cid,guest_name:n}));i.value='';share(p,n,t);reload().catch(oops)}catch(x){oops(x)}b.disabled=false;return}
+if(f.dataset.cedit){e.preventDefault();const p=cp(f.dataset.cedit),v=Object.fromEntries(new FormData(f)),pl=(v.venue||'').trim();try{must(await sb.from('plans').update({...(p.own?{title:v.n.trim()||p.n}:{}),on_date:v.date,start_time:v.time||null,note:v.note.trim()||null,hide_place:v.hide==='1'}).eq('id',p.cid));
+if(pl!==p.venue)must(pl?p.venue?await sb.from('plan_places').update({place:pl}).eq('plan_id',p.cid):await sb.from('plan_places').insert({plan_id:p.cid,place:pl}):await sb.from('plan_places').delete().eq('plan_id',p.cid));toast('Saved. Your guests will see the change.');await reload()}catch(x){oops(x)}}});
+// anything for everyone needs an account, so it can be checked and credited
+$('form').addEventListener('submit',e=>{if(on&&!me&&$('f-type').value!=='private'){e.preventDefault();e.stopImmediatePropagation();signIn('Sign in to send this in. What you typed stays here.')}},true);
+document.addEventListener('change',async e=>{const c=e.target.dataset?.cpic,f=e.target.files?.[0];if(!c||!f)return;const p=cp(c);let d;try{d=await shrink(f)}catch(x){return toast("That picture couldn't be read. Try a JPG or a screenshot.")}try{await putPic(`plan/${c}/cover.jpg`,d);IM[p.id]=d;draw();toast('Photo added')}catch(x){oops(x)}});
+document.addEventListener('click',async e=>{const t=e.target.closest('[data-c]');if(!t)return;const[k,a,b]=t.dataset.c.split('|');
+if(k==='in')return signIn();
+if(k==='copy'){try{await navigator.clipboard.writeText(t.dataset.t);t.textContent='Copied'}catch(x){toast('Copying is blocked here. Use WhatsApp instead.')}return}
+if(k==='me')return say('Your account',`<p>Signed in as <b>${esc(myName)}</b><br><span class="mut sm">${esc(me.email)}</span></p><form class="addn" id="nm" style="max-width:none"><input id="nmi" maxlength="40" required aria-label="Your name" value="${esc(myName)}"><button class="b">Change name</button></form><p class="sm"><a style="color:var(--sea);font-weight:700" href="privacy.html" target="_blank">Privacy policy</a></p>${act('out','Sign out','b r')}`);
+if(k==='out'){t.disabled=true;return leave()}
+if(k==='ans')return answer(a);
+if(k==='home'){history.replaceState(null,'','/');inv=null;hideInvite();return go(me?'plans':'weekend')}
+const p=cp(a);if(!p)return;
+if(k==='guest'){const g=p.guests.find(x=>x.id===b);if(!g)return;return say(g.name,`<p>${g.joined?'Uses the app':'Replies by link'}. ${RP2[g.reply][0].toUpperCase()+RP2[g.reply].slice(1)}.</p>${g.joined||p.cancelled?'':act(`again|${a}|${b}`,'Send the invite again','b f')+act(`mark|${a}|${b}`,g.reply==='going'?'Mark as not going':'Mark as going')}${act(`rm|${a}|${b}`,'Remove from this event','b r')}`)}
+// big steps are asked twice
+if(['rm','cancel','del','quit'].includes(k)&&asked!==t){asked=t;t.dataset.w=t.textContent;t.textContent={rm:'Tap again to remove them',cancel:'Tap again to cancel for everyone',del:'Tap again to remove',quit:'Tap again to remove'}[k];return setTimeout(()=>{if(asked===t){asked=null;t.textContent=t.dataset.w}},4000)}asked=null;
+try{const g=p.guests.find(x=>x.id===b);
+if(k==='again')return share(p,g.name,must(await sb.rpc('new_invite_link',{guest:b})));
+if(k==='mark')must(await sb.from('guests').update({reply:g.reply==='going'?'no':'going'}).eq('id',b));
+if(k==='rm')must(await sb.from('guests').delete().eq('id',b));
+if(k==='reply')must(await sb.rpc('reply_plan',{plan:a,answer:b}));
+if(k==='cancel')must(await sb.from('plans').update({cancelled:true}).eq('id',a));
+if(k==='del'){await sb.storage.from('photos').remove([`plan/${a}/cover.jpg`]);must(await sb.from('plans').delete().eq('id',a))}
+if(k==='quit')must(await sb.from('guests').delete().eq('plan_id',a).eq('user_id',me.id));
+if(k==='mark'||k==='rm')$('dlg').close();
+toast({mark:'Updated',rm:'Removed',cancel:'Cancelled. Your guests will see that.',del:'Removed',quit:'Removed',reply:b==='going'?"You're going":'Reply sent'}[k]);await reload()}catch(x){oops(x)}});
+
+// ---------- the page a personal link opens; works without an account ----------
+document.querySelector('main').insertAdjacentHTML('beforeend','<section id="invite" hidden></section>');
+const hideInvite=()=>{$('invite').hidden=true;document.querySelector('nav').hidden=false};
+const showInvite=async()=>{const t=token(),box=$('invite');if(!t){hideInvite();return}document.querySelectorAll('.view').forEach(s=>s.hidden=true);document.querySelector('nav').hidden=true;box.hidden=false;if(!inv)box.innerHTML='<b style="color:var(--sea)">Twende Kenya</b><p style="margin-top:20px">Opening your invite…</p>';
+try{await start();inv=must(await sb.rpc('view_invite',{token:t}));paint()}catch(e){box.innerHTML='<b style="color:var(--sea)">Twende Kenya</b><h1 style="margin-top:20px">We couldn’t open this</h1><p style="margin:10px 0 16px">Check your connection, then try again.</p><button class="b f" onclick="location.reload()">Try again</button>'}};
+const paint=()=>{const v=inv,box=$('invite'),top='<b style="color:var(--sea)">Twende Kenya</b>';
+if(!v||!isDay(v.on_date)){box.innerHTML=top+`<h1 style="margin-top:20px">This invite isn’t available</h1><p style="margin:10px 0 16px">The host may have removed it, or someone else may already be using this link. Ask the host to send you a new one.</p>${act('home','Look around Twende Kenya')}`;return}
+const p={date:v.on_date,time:(v.start_time||'').slice(0,5),reply:v.reply,venue:str(v.place,200),hide:v.place_hidden,host:cp(v.plan_id)?.host},over=p.date<day(0);
+box.innerHTML=top+`<p class="mut" style="margin-top:20px">Hi ${esc(v.guest)}, ${esc(v.host)} invited you to</p><h1 style="margin-top:4px">${esc(v.title)}</h1><div class="card2"><div><p><b>${when(p)}</b></p>${place(p)}</div>${v.note?`<p>${esc(v.note)}</p>`:''}${v.cancelled?'<p class="warn">This has been cancelled.</p>':over?'<p class="mut">This has already happened.</p>':p.host?'<p class="mut">This is a guest’s link. You’re the host.</p>':`<p><b>${v.reply==='waiting'?'Are you coming?':{going:'You’re going',maybe:'You said maybe',no:'You said you can’t go'}[v.reply]}</b></p>${replies(p,'ans')}`}</div>
+<div style="display:grid;gap:12px;margin-top:20px;justify-items:start">${me?act('home','See my plans'):(v.cancelled||over?'':'<p class="mut sm">Only people with a link from the host can see this. Sign in to keep it in your plans.</p>'+act('in','Sign in'))+act('home','Look around Twende Kenya','lkb')}</div>`};
+async function answer(v){const t=token();if(!t)return;$('invite').querySelectorAll('.rep button').forEach(b=>b.disabled=true);try{const r=must(await sb.rpc('reply_invite',{token:t,answer:v}));inv=r;paint();toast(v==='going'?"You're going":'Reply sent');if(me)await reload()}catch(e){paint();oops(e)}}
+addEventListener('hashchange',()=>{if(token()){inv=null;showInvite()}else hideInvite()});
+
+// ---------- begin ----------
+if(on)turnOn();
+if(token())showInvite();
+if(on||token())(async()=>{try{await start();const{data}=await sb.auth.getSession();if(data.session)await enter(data.session.user);else{S.plans=S.plans.filter(p=>!p.cloud);S.queue=S.queue.filter(p=>/^u/.test(p.id));await load()}}catch(e){console.warn(e?.message);draw()}})();
+let seen=Date.now();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me&&Date.now()-seen>15000){seen=Date.now();push();reload().catch(()=>{})}});
 // drop photos of private events that were removed
 for(const k of Object.keys(IM))if(/^t\d+$/.test(k)&&phone&&!S.plans.some(p=>p.id===k)){delete IM[k];try{localStorage.removeItem(PK+k)}catch(e){}}
 }
