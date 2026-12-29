@@ -612,19 +612,25 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .lkb{min-height:44px;padding:0;border:0;background:none;color:var(--sea);font-weight:700;cursor:pointer;justify-self:start;text-align:left}
 .rep{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.rep .b{padding:8px 4px}form.addn .b.f{width:auto;min-height:46px}.pl .addn{max-width:none}.acct{margin-bottom:0}#plist{margin-bottom:28px}.pl .addn input{flex:1}
 .ndot{position:absolute;top:8px;left:calc(50% + 8px);min-width:18px;border-radius:9px;background:var(--red);color:light-dark(#fff,#2a0806);font-size:12px;line-height:18px;text-align:center;padding:0 4px}
-#invite{max-width:620px;margin:auto;padding:28px 16px}#invite .card2{display:grid;gap:14px;margin-top:20px;padding:20px;border:1px solid var(--line);border-radius:20px}#gbtn{min-height:44px;color-scheme:light}
+#invite{max-width:620px;margin:auto;padding:28px 16px}#invite .card2{display:grid;gap:14px;margin-top:20px;padding:20px;border:1px solid var(--line);border-radius:20px}
 </style>`);
 
 // ---------- signing in ----------
-const start=async()=>{if(sb)return sb;if(!window.supabase)await js('vendor/supabase-2.121.0.js');sb=window.supabase.createClient(SBU,SBK,{auth:{flowType:'pkce'}});return sb};
-async function signIn(why){say('Sign in',`<p>${esc(why||'Keep your plans and saved places on every phone you use, and invite people privately.')}</p><div id="gbtn"></div><p class="mut sm" id="gmsg">Loading…</p><p class="mut sm">We get your name, email address and picture from Google, and nothing else. <a style="color:var(--sea)" href="privacy.html" target="_blank">Privacy policy</a></p>`);
-try{await start();if(!window.google?.accounts?.id)await js('https://accounts.google.com/gsi/client');
-const raw=[...crypto.getRandomValues(new Uint8Array(24))].map(b=>b.toString(16).padStart(2,'0')).join(''),hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw)))].map(b=>b.toString(16).padStart(2,'0')).join('');
-if(!$('gbtn'))return;
-google.accounts.id.initialize({client_id:GID,nonce:hash,ux_mode:'popup',callback:async r=>{if($('gmsg'))$('gmsg').textContent='Signing you in…';try{const d=must(await sb.auth.signInWithIdToken({provider:'google',token:r.credential,nonce:raw}));await enter(d.user,true)}catch(e){console.warn(e?.message);if($('gmsg'))$('gmsg').textContent="Sign-in didn't work. Please try again."}}});
-google.accounts.id.renderButton($('gbtn'),{type:'standard',theme:'outline',size:'large',shape:'pill',text:'continue_with',width:Math.min(320,innerWidth-60)});$('gmsg').textContent=''}
-catch(e){if($('gmsg'))$('gmsg').textContent="Google's button didn't load. Check your connection, or open this page in Chrome or Safari."}}
-
+const start=async()=>{if(sb)return sb;if(!window.supabase)await js('vendor/supabase-2.121.0.js');sb=window.supabase.createClient(SBU,SBK,{auth:{flowType:'pkce',detectSessionInUrl:false}});return sb};
+const hex=u=>[...u].map(b=>b.toString(16).padStart(2,'0')).join(''),rnd=()=>hex(crypto.getRandomValues(new Uint8Array(24)));
+function signIn(why){say('Sign in',`<p>${esc(why||'Keep your plans and saved places on every phone you use, and invite people privately.')}</p><button class="b f" id="ggo">Continue with Google</button><p class="mut sm" id="gmsg" role="status"></p><p class="mut sm">We get your name, email address and picture from Google, and nothing else. <a style="color:var(--sea)" href="privacy.html" target="_blank">Privacy policy</a></p>`);
+const b=$('ggo');b.onclick=async()=>{b.disabled=true;$('gmsg').textContent='Opening Google…';try{const raw=rnd(),state=rnd(),hash=hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw))));
+sessionStorage.twendeIn=JSON.stringify({raw,state,back:location.hash});
+location.assign('https://accounts.google.com/o/oauth2/v2/auth?'+new URLSearchParams({client_id:GID,redirect_uri:location.origin+'/',response_type:'id_token',scope:'openid email profile',nonce:hash,state,prompt:'select_account'}))}
+catch(e){b.disabled=false;$('gmsg').textContent="That didn't open. Turn off private browsing, or try Chrome or Safari."}}}
+addEventListener('pageshow',e=>{if(e.persisted&&$('ggo')){$('ggo').disabled=false;$('gmsg').textContent=''}});
+// Google sends people back to the front page with a signed note after the #. It is used once and removed from the address.
+const cameBack=async()=>{const q=new URLSearchParams(location.hash.slice(1));if(!q.has('state')||!(q.has('id_token')||q.has('error')))return false;
+let w=null;try{w=JSON.parse(sessionStorage.twendeIn||'null');sessionStorage.removeItem('twendeIn')}catch(e){}
+history.replaceState(null,'','/'+(/^#[a-z0-9=]{0,80}$/.test(w?.back||'')?w.back:'#plans'));route();
+if(q.get('error')==='access_denied')return false;
+if(!w||q.get('state')!==w.state||!q.get('id_token')){signIn("Sign-in didn't finish. Please try again.");return false}
+try{await start();const d=must(await sb.auth.signInWithIdToken({provider:'google',token:q.get('id_token'),nonce:w.raw}));await enter(d.user,true);return true}catch(e){console.warn(e?.message);signIn("Sign-in didn't work. Please try again.");return false}};
 // someone who signs in from an invite gets the shared features too
 function turnOn(){on=true;try{if(PREVIEW)localStorage.twendeOn='1'}catch(e){}TX.hide='Guests see the place only after they tap Going.';TX.foot='It’s checked first, then everyone can see it.';if(!S.draft['f-hide'])$('f-hide').value='1';sync()}
 async function enter(user,fresh){me=user;turnOn();
@@ -635,7 +641,7 @@ if(fresh){if($('dlg').open)$('dlg').close();toast('Signed in as '+myName)}
 await done()}
 async function done(){push();await chain;await load();const t=token();if(t){try{await sb.rpc('claim_invite',{token:t});await load()}catch(e){}showInvite()}}
 async function leave(){await chain.catch(()=>{});try{await sb.auth.signOut({scope:'local'})}catch(e){}
-me=null;admin=false;myName='';known.clear();for(const p of S.plans)if(p.cloud)delete IM[p.id];S.plans=S.plans.filter(p=>!p.cloud);S.saved=[];S.queue=[];S.cloud=null;store();try{google.accounts.id.disableAutoSelect()}catch(e){}$('dlg').close();draw();keepNote2();toast('Signed out. Your lists are safe in your account.')}
+me=null;admin=false;myName='';known.clear();for(const p of S.plans)if(p.cloud)delete IM[p.id];S.plans=S.plans.filter(p=>!p.cloud);S.saved=[];S.queue=[];S.cloud=null;store();$('dlg').close();draw();keepNote2();toast('Signed out. Your lists are safe in your account.')}
 
 // ---------- shared content ----------
 const str=(v,n)=>typeof v==='string'?v.slice(0,n):'',num=v=>typeof v==='number'&&isFinite(v)?v:null,isDay=v=>/^\d{4}-\d\d-\d\d$/.test(v||'')&&!isNaN(new Date(v+'T12:00'));
@@ -750,8 +756,7 @@ addEventListener('hashchange',()=>{if(token()){inv=null;showInvite()}else hideIn
 
 // ---------- begin ----------
 if(on)turnOn();
-if(token())showInvite();
-if(on||token())(async()=>{try{await start();const{data}=await sb.auth.getSession();if(data.session)await enter(data.session.user);else{S.plans=S.plans.filter(p=>!p.cloud);S.queue=S.queue.filter(p=>/^u/.test(p.id));await load()}}catch(e){console.warn(e?.message);draw()}})();
+(async()=>{if(await cameBack())return;if(token())showInvite();if(!on&&!token())return;if(on)draw();try{await start();const{data}=await sb.auth.getSession();if(data.session)await enter(data.session.user);else{S.plans=S.plans.filter(p=>!p.cloud);S.queue=S.queue.filter(p=>/^u/.test(p.id));await load()}}catch(e){console.warn(e?.message);draw()}})();
 let seen=Date.now();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me&&Date.now()-seen>15000){seen=Date.now();push();reload().catch(()=>{})}});
 // drop photos of private events that were removed
 for(const k of Object.keys(IM))if(/^t\d+$/.test(k)&&phone&&!S.plans.some(p=>p.id===k)){delete IM[k];try{localStorage.removeItem(PK+k)}catch(e){}}
