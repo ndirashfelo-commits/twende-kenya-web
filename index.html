@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icons/icon-192.png"><link rel="apple-touch-icon" href="/icons/icon-180.png"><meta name="theme-color" content="#1d5a40"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Twende Kenya</title>
 <meta name="robots" content="noindex">
 <meta name="description" content="Places, parks and events across Kenya, for friends and family.">
@@ -577,7 +578,7 @@ document.addEventListener('change',async e=>{const i=e.target.dataset?.img,f=e.t
 
 $('x').onclick=()=>$('dlg').close();$('dlg').onclick=e=>{if(e.target===$('dlg'))$('dlg').close()};
 // phone location, only inside the Android app (the web version is not allowed to ask)
-const APP=location.hostname==='appassets.androidplatform.net',towns=Object.keys(T);
+const APP=true,towns=Object.keys(T);
 if(APP&&S.here)T.you=S.here;if(S.from==='you'&&!T.you)S.from='Nairobi';
 $('from').innerHTML=(APP?'<option value="you">My location</option>':'')+towns.map(t=>`<option>${t}</option>`).join('');$('from').value=S.from;
 const locate=quiet=>navigator.geolocation.getCurrentPosition(p=>{const a=p.coords.latitude,b=p.coords.longitude;if(a<-4.9||a>5.1||b<33.8||b>42){if(S.from==='you')S.from='Nairobi';$('from').value=S.from;save();draw();return toast('You seem to be outside Kenya, so distances are from '+S.from+'.')}T.you=S.here=[+a.toFixed(3),+b.toFixed(3)];S.from='you';$('from').value='you';save();draw();if(!quiet)toast('Showing what is near you')},()=>{$('from').value=S.from;if(!quiet)toast("We couldn't get your location. Check that location is on and allowed, or pick a town.")},{timeout:20000,maximumAge:600000});
@@ -656,9 +657,20 @@ try{const[pr,ad]=await Promise.all([sb.from('profiles').select('name').eq('id',m
 if(!myName&&fresh){const m=me.user_metadata||{};say('What should people call you?',`<p>This is the name on your invites.</p><form class="addn" id="nm" style="max-width:none"><input id="nmi" maxlength="40" required aria-label="Your name" autocomplete="name" value="${esc((m.given_name||m.name||m.full_name||'').slice(0,40))}"><button class="b f">Save</button></form>`);return}
 if(fresh){if($('dlg').open)$('dlg').close();toast('Signed in as '+myName)}
 await done()}
-async function done(){push();await chain;await load();const t=token();if(t){try{await sb.rpc('claim_invite',{token:t});await load()}catch(e){}showInvite()}}
-async function leave(msg){await chain.catch(()=>{});try{await sb.auth.signOut({scope:'local'})}catch(e){}
+async function done(){push();await chain;await load();bellCheck();const t=token();if(t){try{await sb.rpc('claim_invite',{token:t});await load()}catch(e){}showInvite()}}
+async function leave(msg){await chain.catch(()=>{});await bellOff();try{await sb.auth.signOut({scope:'local'})}catch(e){}
 me=null;admin=false;myName='';known.clear();for(const p of[...S.plans,...openP,...toCheck,...reps.map(x=>x.p)])if(p?.cloud)delete IM[p.id];openP=[];toCheck=[];reps=[];gone=[];S.plans=S.plans.filter(p=>!p.cloud);S.saved=[];S.queue=[];S.cloud=null;store();$('dlg').close();draw();keepNote2();toast(typeof msg==='string'?msg:'Signed out. Your lists are safe in your account.')}
+// ---------- notifications ----------
+const canBell='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window,apple=/iPhone|iPad/.test(navigator.userAgent);let bell=false;
+const worker='serviceWorker'in navigator?navigator.serviceWorker.register('/sw.js').then(()=>navigator.serviceWorker.ready).catch(()=>null):Promise.resolve(null);
+if('serviceWorker'in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(/^\/#[a-z]+$/.test(e.data?.go||'')){location.hash=e.data.go.slice(1);if(me)reload().catch(()=>{})}});
+const addPhone=async s=>{const j=s.toJSON();must(await sb.rpc('notify_phone',{endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth}))};
+async function bellCheck(){if(!canBell||!me)return;try{const s=await(await worker)?.pushManager.getSubscription();bell=!!s&&Notification.permission==='granted';if(bell)await addPhone(s)}catch(e){bell=false}plans()}
+async function bellOn(){const ok=await Notification.requestPermission();if(ok!=='granted'){toast(ok==='denied'?'Notifications are turned off for this app in your phone\u2019s settings.':'Notifications are still off.');return plans()}
+const w=await worker,key=must(await sb.from('content').select('data').eq('key','push').maybeSingle())?.data?.key;if(!w||!key)throw new Error('not ready');
+const old=await w.pushManager.getSubscription();if(old)await old.unsubscribe();await addPhone(await w.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key}));bell=true;plans();toast('Notifications are on')}
+async function bellOff(){try{const s=await(await worker)?.pushManager.getSubscription();if(s){if(me)await sb.rpc('forget_phone',{endpoint:s.endpoint});await s.unsubscribe()}}catch(e){}bell=false}
+const bellCard=()=>{let no;try{no=localStorage.twendeBell}catch(e){}return me&&canBell&&!bell&&!no&&Notification.permission!=='denied'&&S.plans.some(p=>p.cloud)?`<div class="acct"><b>Know when people reply</b><span>Get a notification when a guest answers or a plan changes.</span><div class="row">${act('bell','Turn on','b f')}${act('bellno','Not now','lkb')}</div></div>`:''};
 const erase=async list=>{for(let i=0;i<list.length;i+=100)must(await sb.storage.from('photos').remove(list.slice(i,i+100)))};
 async function deleteMe(){await chain.catch(()=>{});await erase(must(await sb.rpc('my_photos')).map(x=>x?.my_photos??x));must(await sb.rpc('delete_me'));await leave('Your account and everything in it have been deleted.')}
 
@@ -738,7 +750,7 @@ plans=()=>{if(!on)return pbase();const all0=S.plans;if(!me){pbase();$('plist').i
 S.plans=[];try{pbase()}finally{S.plans=all0}
 const a=all0.filter(p=>p.n).sort((x,y)=>x.date<y.date?-1:1),up=a.filter(p=>p.date>=day(0)&&p.reply!=='no'),w=up.filter(p=>p.cloud&&!p.host&&p.reply==='waiting'&&!p.cancelled),rest=up.filter(p=>p.cloud&&!w.includes(p)),past=a.filter(p=>p.date<day(0)).reverse(),no=a.filter(p=>p.date>=day(0)&&p.reply==='no'),snd=up.filter(p=>!p.cloud);
 $('psub').textContent=w.length?'You have '+(w.length===1?'an invite':w.length+' invites')+' waiting.':up.length?openP.length?'Your plans, and open ones you can join.':'Only you and the people you invite can see these.':'Pick somewhere, choose a date and invite your people.';
-$('plist').innerHTML=acct()+(w.length?`<div style="display:grid;gap:34px"><h2>Waiting for your reply</h2>${w.map(pcard).join('')}</div>`:'')+(w.length&&rest.length?'<h2>Coming up</h2>':'')+rest.map(pcard).join('')+(openP.length?`<div style="display:grid;gap:34px"><div><h2>Open plans</h2><p class="mut sm">Shared by other people. Anyone can join.</p></div>${openP.map(pcard).join('')}</div>`:'')+snd.map(p=>`<p class="mut">Saving ${esc(p.n)}…</p>`).join('')+(no.length?`<div><h2>You can’t make it</h2>${no.map(p=>`<p style="margin-top:10px"><b>${esc(p.n)}</b>, ${fmt(p.date)}<br>${act('reply|'+p.cid+'|maybe','Change to maybe','lkb')}</p>`).join('')}</div>`:'');
+$('plist').innerHTML=acct()+bellCard()+(w.length?`<div style="display:grid;gap:34px"><h2>Waiting for your reply</h2>${w.map(pcard).join('')}</div>`:'')+(w.length&&rest.length?'<h2>Coming up</h2>':'')+rest.map(pcard).join('')+(openP.length?`<div style="display:grid;gap:34px"><div><h2>Open plans</h2><p class="mut sm">Shared by other people. Anyone can join.</p></div>${openP.map(pcard).join('')}</div>`:'')+snd.map(p=>`<p class="mut">Saving ${esc(p.n)}…</p>`).join('')+(no.length?`<div><h2>You can’t make it</h2>${no.map(p=>`<p style="margin-top:10px"><b>${esc(p.n)}</b>, ${fmt(p.date)}<br>${act('reply|'+p.cid+'|maybe','Change to maybe','lkb')}</p>`).join('')}</div>`:'');
 $('ppast').innerHTML=past.length?`<h2 style="margin-top:38px">Been there</h2>${past.map(p=>`<p style="padding:12px 0;border-top:1px solid var(--line)"><b>${esc(p.n)}</b><br><span class="mut sm">${fmt(p.date,{day:'numeric',month:'short',year:'numeric'})}</span></p>`).join('')}`:'';
 const nav=document.querySelector('nav a[href="#plans"]');nav.querySelector('.ndot')?.remove();if(w.length)nav.insertAdjacentHTML('beforeend',`<span class="ndot" aria-label="${w.length} waiting">${w.length}</span>`)};
 savedv=()=>{const a=S.plans;S.plans=a.filter(p=>!p.cloud||!p.cancelled&&(p.host||/going|maybe/.test(p.reply)));try{sbase()}finally{S.plans=a}if(on)$('sgo').insertAdjacentHTML('afterbegin',me?'':'<div style="margin-bottom:28px">'+acct()+'</div>')};
@@ -766,8 +778,10 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-c]')
 if(k==='in')return signIn();
 if(k==='retry')return location.reload();
 if(k==='copy'){try{await navigator.clipboard.writeText(t.dataset.t);t.textContent='Copied'}catch(x){toast('Copying is blocked here. Use WhatsApp instead.')}return}
-if(k==='me')return say('Your account',`<p>Signed in as <b>${esc(myName)}</b><br><span class="mut sm">${esc(me.email)}</span></p><form class="addn" id="nm" style="max-width:none"><input id="nmi" maxlength="40" required aria-label="Your name" value="${esc(myName)}"><button class="b">Change name</button></form><p class="sm"><a style="color:var(--sea);font-weight:700" href="privacy.html" target="_blank">Privacy policy</a></p>${act('out','Sign out','b')}${admin?'':act('delme','Delete my account','tx')}`);
+if(k==='me')return say('Your account',`<p>Signed in as <b>${esc(myName)}</b><br><span class="mut sm">${esc(me.email)}</span></p><form class="addn" id="nm" style="max-width:none"><input id="nmi" maxlength="40" required aria-label="Your name" value="${esc(myName)}"><button class="b">Change name</button></form>${canBell?bell?act('belloff','Turn off notifications'):Notification.permission==='denied'?'<p class="mut sm">Notifications are blocked. Allow them for this app in your phone’s settings.</p>':act('bell','Turn on notifications'):apple?'<p class="mut sm">For notifications on an iPhone, open this page in Safari, tap Share, then Add to Home Screen. Open it from there and come back to Account.</p>':''}<p class="sm"><a style="color:var(--sea);font-weight:700" href="privacy.html" target="_blank">Privacy policy</a></p>${act('out','Sign out','b')}${admin?'':act('delme','Delete my account','tx')}`);
 if(k==='delme')return say('Delete my account',`<p>This deletes your account, your private events and their guest lists, your replies, saved places and photos, straight away. It can’t be undone.</p><p>Guests will no longer see events you host. Places you suggested that were approved stay, without your name.</p>${act('delgo','Delete everything','b r')}`);
+if(k==='bellno'){try{localStorage.twendeBell='no'}catch(e){}return plans()}
+if(k==='bell'||k==='belloff'){t.disabled=true;try{if(k==='bell')await bellOn();else{await bellOff();toast('Notifications are off')}if($('dlg').open)$('dlg').close();plans()}catch(x){t.disabled=false;oops(x)}return}
 if(k==='out'){t.disabled=true;return leave()}
 if(k==='ans')return answer(a);
 if(k==='home'){history.replaceState(null,'','/');inv=null;hideInvite();return go(me?'plans':'weekend')}
