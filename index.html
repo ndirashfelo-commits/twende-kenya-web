@@ -638,19 +638,24 @@ const hex=u=>[...u].map(b=>b.toString(16).padStart(2,'0')).join(''),rnd=()=>hex(
 function signIn(why){say('Sign in',`<p style="margin-top:-8px">${esc(why||'Keep your plans and saved places on every phone you use, and invite people privately.')}</p><button class="gb" id="ggo"><img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" width="20" height="20" alt=""><span>Continue with Google</span></button><p class="mut sm" id="gmsg" role="status"></p>
 <ul class="tr"><li>You sign in on Google\u2019s own page. We never see your password.</li><li>We get your name, email address and picture. Not your Gmail, contacts or files.</li><li>Nothing is posted or shared for you.</li></ul><p class="sm"><a style="color:var(--sea);font-weight:700" href="privacy.html" target="_blank">Privacy policy</a></p>`);
 const b=$('ggo');b.onclick=async()=>{b.disabled=true;$('gmsg').textContent='Taking you to accounts.google.com…';try{const raw=rnd(),state=rnd(),hash=hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw))));
-sessionStorage.twendeIn=JSON.stringify({raw,state,back:location.hash});
+// a fresh history step makes our place in it known, so Google's pages can be skipped on the way back
+history.pushState(null,'');sessionStorage.twendeIn=JSON.stringify({raw,state,back:location.hash,at:history.length-1});
 location.assign('https://accounts.google.com/o/oauth2/v2/auth?'+new URLSearchParams({client_id:GID,redirect_uri:location.origin+'/',response_type:'id_token',scope:'openid email profile',nonce:hash,state,prompt:'select_account'}))}
 catch(e){b.disabled=false;$('gmsg').textContent="That didn't open. Turn off private browsing, or try Chrome or Safari."}}}
-addEventListener('pageshow',e=>{if(e.persisted&&$('ggo')){$('ggo').disabled=false;$('gmsg').textContent=''}});
+addEventListener('pageshow',e=>{let f;try{f=sessionStorage.twendeFresh}catch(x){}if(e.persisted&&f)return location.reload();if(e.persisted&&$('ggo')){$('ggo').disabled=false;$('gmsg').textContent=''}});
+// true once, on the first page shown after signing in
+const freshly=()=>{try{const f=sessionStorage.twendeFresh;delete sessionStorage.twendeFresh;return!!f}catch(e){return false}};
 // Google sends people back to the front page with a signed note after the #. It is used once and removed from the address.
 const cameBack=async()=>{const q=new URLSearchParams(location.hash.slice(1));if(!q.has('state')||!(q.has('id_token')||q.has('error')))return false;
 let w=null;try{w=JSON.parse(sessionStorage.twendeIn||'null');sessionStorage.removeItem('twendeIn')}catch(e){}
 history.replaceState(null,'','/'+(/^#[a-z0-9=]{0,80}$/.test(w?.back||'')?w.back:'#plans'));route();
 if(q.get('error')==='access_denied')return false;
 if(!w||q.get('state')!==w.state||!q.get('id_token')){signIn("Sign-in didn't finish. Please try again.");return false}
-try{await start();const d=must(await sb.auth.signInWithIdToken({provider:'google',token:q.get('id_token'),nonce:w.raw}));await enter(d.user,true);return true}catch(e){console.warn(e?.message);signIn("Sign-in didn't work. Please try again.");return false}};
+try{await start();const d=must(await sb.auth.signInWithIdToken({provider:'google',token:q.get('id_token'),nonce:w.raw}));
+const n=w.at-history.length;if(w.at>0&&n<0&&history.length<50){sessionStorage.twendeFresh='1';history.go(n);setTimeout(()=>{if(freshly())enter(d.user,true)},4000);return true}
+await enter(d.user,true);return true}catch(e){console.warn(e?.message);signIn("Sign-in didn't work. Please try again.");return false}};
 // someone who signs in from an invite gets the shared features too
-function turnOn(){on=true;try{if(PREVIEW)localStorage.twendeOn='1'}catch(e){}TX.hide='Guests see the place only after they tap Going.';TX.foot='It’s checked first, then everyone can see it.';if(!S.draft['f-hide'])$('f-hide').value='1';sync()}
+function turnOn(){on=true;try{if(PREVIEW)localStorage.twendeOn='1'}catch(e){}TX.hide='Guests see the place only after they tap Going.';TX.foot='It’s checked first, then everyone can see it.';$('f-hide').options[0].defaultSelected=false;$('f-hide').options[1].defaultSelected=true;$('form').autocomplete='off';if(!S.draft['f-hide'])$('f-hide').value='1';sync()}
 async function enter(user,fresh){me=user;turnOn();
 if(S.cloud?.uid!==me.id){S.plans=S.plans.filter(p=>!p.cloud);S.cloud={uid:me.id,saved:[]};store()}
 try{const[pr,ad]=await Promise.all([sb.from('profiles').select('name').eq('id',me.id).maybeSingle(),sb.rpc('am_i_admin')]);admin=!!must(ad);myName=must(pr)?.name||''}catch(e){if(fresh)oops(e)}
@@ -834,7 +839,7 @@ addEventListener('hashchange',()=>{if(token()){inv=null;showInvite()}else hideIn
 
 // ---------- begin ----------
 if(on)turnOn();
-(async()=>{if(await cameBack())return;if(token())showInvite();if(!on&&!token())return;if(on)draw();try{await start();const{data}=await sb.auth.getSession();if(data.session)await enter(data.session.user);else{S.plans=S.plans.filter(p=>!p.cloud);S.queue=S.queue.filter(p=>/^u/.test(p.id));await load()}}catch(e){console.warn(e?.message);draw()}})();
+(async()=>{if(await cameBack())return;if(token())showInvite();if(!on&&!token())return;if(on)draw();try{await start();const{data}=await sb.auth.getSession();if(data.session)await enter(data.session.user,freshly());else{S.plans=S.plans.filter(p=>!p.cloud);S.queue=S.queue.filter(p=>/^u/.test(p.id));await load()}}catch(e){console.warn(e?.message);draw()}})();
 let seen=Date.now();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me&&Date.now()-seen>15000){seen=Date.now();push();reload().catch(()=>{})}});
 // drop photos of private events that were removed
 for(const k of Object.keys(IM))if(/^t\d+$/.test(k)&&phone&&!S.plans.some(p=>p.id===k)){delete IM[k];try{localStorage.removeItem(PK+k)}catch(e){}}
