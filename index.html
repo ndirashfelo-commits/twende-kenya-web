@@ -612,13 +612,13 @@ store();keepNote();connect();
 // Every rule about who sees what is enforced by the database (supabase/migrations). This file only shows and sends.
 const SBU='https://dbtugsposvbwvqxbanpo.supabase.co',SBK='sb_publishable_SPds7lNbRP5F6qxMO8nxiQ_gxzsDoq8',GID='1008054952733-3cin88phllt99b5a36kaoi85psosi8sc.apps.googleusercontent.com';
 // PREVIEW: sign-in stays hidden until someone opens /?signin=1 on that phone. Set to false to show it to everyone.
-const PREVIEW=true;
+const PREVIEW=true,NIL='00000000-0000-0000-0000-000000000000';
 let sb=null,me=null,admin=false,myName='',inv=null,chain=Promise.resolve(),known=new Map(),asked=null;
 const token=()=>(/^#i=([0-9a-f]{64})$/.exec(location.hash)||[])[1];
 let on=!PREVIEW;try{if(/[?&]signin=1(&|$)/.test(location.search))localStorage.twendeOn='1';on=on||localStorage.twendeOn==='1'}catch(e){}
 const js=u=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>{s.remove();no(new Error('load'))};document.head.append(s)});
 const must=r=>{if(r.error)throw r.error;return r.data};
-const oops=e=>{console.warn(e?.code||e?.message);toast(navigator.onLine===false?"You're offline. This will be sent when you're back.":"That didn't go through. Check your connection and try again.")};
+const oops=e=>{console.warn(e?.code||e?.message);toast(e?.code==='PT429'?"You've reached today's limit. Please try again tomorrow.":navigator.onLine===false?"You're offline. This will be sent when you're back.":"That didn't go through. Check your connection and try again.")};
 const say=(t,h)=>{$('pic').innerHTML='';$('body').innerHTML=`<h2 id="dt" style="padding-right:90px;min-height:44px;display:flex;align-items:center">${esc(t)}</h2>${h}`;if(!$('dlg').open)$('dlg').showModal();$('dlg').scrollTop=0};
 document.head.insertAdjacentHTML('beforeend',`<style>
 .acct{display:grid;gap:10px;padding:16px;border-radius:16px;background:var(--sun);max-width:620px}.acct.line{display:flex;justify-content:space-between;align-items:center;padding:4px 14px}
@@ -665,7 +665,7 @@ const str=(v,n)=>typeof v==='string'?v.slice(0,n):'',num=v=>typeof v==='number'&
 const SC=['forest','mountain','savanna','city','lake','beach','falls','gorge','track','desert','play'];
 const clean=x=>{const d=x.data&&typeof x.data==='object'?x.data:{},ev=x.kind==='event',r=num(d.r);if(ev&&!isDay(x.starts_on))return null;
 return{id:x.id,n:str(x.name,120),town:str(x.town,60),r:Number.isInteger(r)&&R[r]?r:0,la:num(d.la),ln:num(d.ln),...(ev?{ev:1,date:x.starts_on,end:x.ends_on||x.starts_on,time:str(d.time,40),venue:str(d.venue,120)}:{}),url:/^https?:\/\//.test(d.url||'')?str(d.url,300):'',
-sc:SC.includes(d.sc)?d.sc:'mountain',tg:[...str(d.tg,12)].filter(c=>C[c]).join(''),fee:d.fee?1:0,f4:d.f4?1:0,ab:str(d.ab,400),tip:str(d.tip,300),src:str(d.src,60)||'Friends and family',...(d.pr?{pr:str(d.pr,60)}:{}),ph:d.ph?1:0,by:x.created_by}};
+sc:SC.includes(d.sc)?d.sc:'mountain',tg:[...str(d.tg,12)].filter(c=>C[c]).join(''),fee:d.fee?1:0,f4:d.f4?1:0,ab:str(d.ab,400),tip:str(d.tip,300),src:str(d.src,60)||'Friends and family',...(d.pr?{pr:str(d.pr,60)}:{}),ph:d.ph?1:0,by:x.created_by,rev:x.rev}};
 const b64=b=>new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=no;f.readAsDataURL(b)});
 const pics=new Map(),pic=async(id,path)=>{if(IM[id]||pics.has(path))return;pics.set(path,1);try{const b=must(await sb.storage.from('photos').download(path));IM[id]=(await b64(b)).replace(/^data:[^;,]*/,'data:image/jpeg');return 1}catch(e){pics.delete(path)}};
 const blob=async d=>(await fetch(d)).blob(),putPic=async(path,d)=>{const f=sb.storage.from('photos');await f.remove([path]);must(await f.upload(path,await blob(d),{contentType:'image/jpeg'}))};
@@ -697,8 +697,10 @@ S.plans=S.plans.filter(q=>q.id!==p.id);store();again=true}
 for(const p of S.queue.filter(p=>/^u/.test(p.id)&&!known.has(p.id))){const im=IM[p.id];if(im)await putPic(`suggest/${me.id}/${p.id}.jpg`,im);const{id,n,town,ev,date,end,...data}=p;
 const r=await sb.from('listings').insert({id,kind:ev?'event':'place',name:n,town,starts_on:ev?date:null,ends_on:ev?end||date:null,data:{...data,...(im?{ph:1}:{})}});if(r.error&&r.error.code!=='23505')throw r.error;known.set(id,'pending');again=true}
 if(admin)for(const[id,was]of known){const now=S.added.some(p=>p.id===id)?'approved':S.queue.some(p=>p.id===id)?'pending':'rejected';if(now===was)continue;
-if(now==='approved'&&IM[id])try{await putPic(`listing/${id}/cover.jpg`,IM[id])}catch(e){}
-must(await sb.from('listings').update({status:now}).eq('id',id));known.set(id,now)}
+// approve only the version that was on screen: rev changes when the content does
+if(now==='approved'){const ok=must(await sb.from('listings').update({status:now}).eq('id',id).eq('rev',S.added.find(p=>p.id===id).rev||NIL).select('id'));if(!ok.length){again=true;known.delete(id);delete IM[id];toast('This changed after you opened it, so it was not approved. Please look again.');continue}
+if(IM[id])try{await putPic(`listing/${id}/cover.jpg`,IM[id])}catch(e){}}
+else must(await sb.from('listings').update({status:now}).eq('id',id));known.set(id,now)}
 store();if(again)await load()}
 push=async()=>{if(!me)return;chain=chain.then(send).catch(oops);return chain};
 
@@ -738,6 +740,7 @@ $('form').addEventListener('submit',e=>{if(on&&!me&&$('f-type').value!=='private
 document.addEventListener('change',async e=>{const c=e.target.dataset?.cpic,f=e.target.files?.[0];if(!c||!f)return;const p=cp(c);let d;try{d=await shrink(f)}catch(x){return toast("That picture couldn't be read. Try a JPG or a screenshot.")}try{await putPic(`plan/${c}/cover.jpg`,d);IM[p.id]=d;draw();toast('Photo added')}catch(x){oops(x)}});
 document.addEventListener('click',async e=>{const t=e.target.closest('[data-c]');if(!t)return;const[k,a,b]=t.dataset.c.split('|');
 if(k==='in')return signIn();
+if(k==='retry')return location.reload();
 if(k==='copy'){try{await navigator.clipboard.writeText(t.dataset.t);t.textContent='Copied'}catch(x){toast('Copying is blocked here. Use WhatsApp instead.')}return}
 if(k==='me')return say('Your account',`<p>Signed in as <b>${esc(myName)}</b><br><span class="mut sm">${esc(me.email)}</span></p><form class="addn" id="nm" style="max-width:none"><input id="nmi" maxlength="40" required aria-label="Your name" value="${esc(myName)}"><button class="b">Change name</button></form><p class="sm"><a style="color:var(--sea);font-weight:700" href="privacy.html" target="_blank">Privacy policy</a></p>${act('out','Sign out','b r')}`);
 if(k==='out'){t.disabled=true;return leave()}
@@ -762,7 +765,7 @@ toast({mark:'Updated',rm:'Removed',cancel:'Cancelled. Your guests will see that.
 document.querySelector('main').insertAdjacentHTML('beforeend','<section id="invite" hidden></section>');
 const hideInvite=()=>{$('invite').hidden=true;document.querySelector('nav').hidden=false};
 const showInvite=async()=>{const t=token(),box=$('invite');if(!t){hideInvite();return}document.querySelectorAll('.view').forEach(s=>s.hidden=true);document.querySelector('nav').hidden=true;box.hidden=false;if(!inv)box.innerHTML='<b style="color:var(--sea)">Twende Kenya</b><p style="margin-top:20px">Opening your invite…</p>';
-try{await start();inv=must(await sb.rpc('view_invite',{token:t}));paint()}catch(e){box.innerHTML='<b style="color:var(--sea)">Twende Kenya</b><h1 style="margin-top:20px">We couldn’t open this</h1><p style="margin:10px 0 16px">Check your connection, then try again.</p><button class="b f" onclick="location.reload()">Try again</button>'}};
+try{await start();inv=must(await sb.rpc('view_invite',{token:t}));paint()}catch(e){box.innerHTML='<b style="color:var(--sea)">Twende Kenya</b><h1 style="margin-top:20px">We couldn’t open this</h1><p style="margin:10px 0 16px">Check your connection, then try again.</p><button class="b f" data-c="retry">Try again</button>'}};
 const paint=()=>{const v=inv,box=$('invite'),top='<b style="color:var(--sea)">Twende Kenya</b>';
 if(!v||!isDay(v.on_date)){box.innerHTML=top+`<h1 style="margin-top:20px">This invite isn’t available</h1><p style="margin:10px 0 16px">The host may have removed it, or someone else may already be using this link. Ask the host to send you a new one.</p>${act('home','Look around Twende Kenya')}`;return}
 const p={date:v.on_date,time:(v.start_time||'').slice(0,5),reply:v.reply,venue:str(v.place,200),hide:v.place_hidden,host:cp(v.plan_id)?.host},over=p.date<day(0);
