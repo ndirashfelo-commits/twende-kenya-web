@@ -665,10 +665,19 @@ const canBell='serviceWorker'in navigator&&'PushManager'in window&&'Notification
 const worker='serviceWorker'in navigator?navigator.serviceWorker.register('/sw.js').then(()=>navigator.serviceWorker.ready).catch(()=>null):Promise.resolve(null);
 if('serviceWorker'in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(/^\/#[a-z]+$/.test(e.data?.go||'')){location.hash=e.data.go.slice(1);if(me)reload().catch(()=>{})}});
 const addPhone=async s=>{const j=s.toJSON();must(await sb.rpc('notify_phone',{endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth}))};
-async function bellCheck(){if(!canBell||!me)return;try{const s=await(await worker)?.pushManager.getSubscription();bell=!!s&&Notification.permission==='granted';if(bell)await addPhone(s)}catch(e){bell=false}plans()}
-async function bellOn(){const ok=await Notification.requestPermission();if(ok!=='granted'){toast(ok==='denied'?'Notifications are turned off for this app in your phone\u2019s settings.':'Notifications are still off.');return plans()}
-const w=await worker,key=must(await sb.from('content').select('data').eq('key','push').maybeSingle())?.data?.key;if(!w||!key)throw new Error('not ready');
-const old=await w.pushManager.getSubscription();if(old)await old.unsubscribe();await addPhone(await w.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key}));bell=true;plans();toast('Notifications are on')}
+async function bellCheck(){if(!canBell||!me)return;try{const s=await(await worker)?.pushManager.getSubscription();// Samsung Internet can report "not asked yet" although it is on, so the sign-up itself is what counts
+bell=!!s&&Notification.permission!=='denied';if(bell)await addPhone(s)}catch(e){bell=false}plans()}
+const within=(p,ms)=>Promise.race([p,new Promise(ok=>setTimeout(()=>ok('late'),ms))]);
+const bellHelp=()=>say('Notifications didn\u2019t turn on',`<p>Your phone didn\u2019t give permission. To allow it:</p><ol style="margin:0;padding-left:22px;display:grid;gap:8px"><li>Open your phone\u2019s <b>Settings</b>, then <b>Apps</b>.</li><li>Choose <b>Twende Kenya</b>. If you use the website, choose your browser instead.</li><li>Tap <b>Notifications</b> and switch them on.</li><li>Come back and try again.</li></ol>${act('bell','Try again','b f')}`);
+// some phones never answer the first question, so nothing here waits for ever
+async function bellOn(){const w=await within(worker,8000);if(!w||w==='late')throw new Error('worker');
+let s=await w.pushManager.getSubscription();
+if(!s){const ok=await within(Promise.resolve(Notification.requestPermission()).catch(()=>'late'),25000);if(ok==='denied')return bellHelp();
+const key=must(await sb.from('content').select('data').eq('key','push').maybeSingle())?.data?.key;if(!key)throw new Error('key');
+s=await within(w.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key}).catch(e=>{console.warn(e?.name);return null}),25000);if(!s||s==='late')return bellHelp()}
+await addPhone(s);
+try{await w.showNotification('Notifications are on',{body:'You\u2019ll hear when guests reply or a plan changes.',tag:'twende-on',icon:'/icons/icon-192.png',badge:'/icons/badge-96.png',data:{url:'/#plans'}})}catch(e){console.warn(e?.name);await bellOff();return bellHelp()}
+bell=true;if($('dlg').open)$('dlg').close();toast('Notifications are on')}
 async function bellOff(){try{const s=await(await worker)?.pushManager.getSubscription();if(s){if(me)await sb.rpc('forget_phone',{endpoint:s.endpoint});await s.unsubscribe()}}catch(e){}bell=false}
 const bellCard=()=>{let no;try{no=localStorage.twendeBell}catch(e){}return me&&canBell&&!bell&&!no&&Notification.permission!=='denied'&&S.plans.some(p=>p.cloud)?`<div class="acct"><b>Know when people reply</b><span>Get a notification when a guest answers or a plan changes.</span><div class="row">${act('bell','Turn on','b f')}${act('bellno','Not now','lkb')}</div></div>`:''};
 const erase=async list=>{for(let i=0;i<list.length;i+=100)must(await sb.storage.from('photos').remove(list.slice(i,i+100)))};
@@ -781,7 +790,7 @@ if(k==='copy'){try{await navigator.clipboard.writeText(t.dataset.t);t.textConten
 if(k==='me')return say('Your account',`<p>Signed in as <b>${esc(myName)}</b><br><span class="mut sm">${esc(me.email)}</span></p><form class="addn" id="nm" style="max-width:none"><input id="nmi" maxlength="40" required aria-label="Your name" value="${esc(myName)}"><button class="b">Change name</button></form>${canBell?bell?act('belloff','Turn off notifications'):Notification.permission==='denied'?'<p class="mut sm">Notifications are blocked. Allow them for this app in your phone’s settings.</p>':act('bell','Turn on notifications'):apple?'<p class="mut sm">For notifications on an iPhone, open this page in Safari, tap Share, then Add to Home Screen. Open it from there and come back to Account.</p>':''}<p class="sm"><a style="color:var(--sea);font-weight:700" href="privacy.html" target="_blank">Privacy policy</a></p>${act('out','Sign out','b')}${admin?'':act('delme','Delete my account','tx')}`);
 if(k==='delme')return say('Delete my account',`<p>This deletes your account, your private events and their guest lists, your replies, saved places and photos, straight away. It can’t be undone.</p><p>Guests will no longer see events you host. Places you suggested that were approved stay, without your name.</p>${act('delgo','Delete everything','b r')}`);
 if(k==='bellno'){try{localStorage.twendeBell='no'}catch(e){}return plans()}
-if(k==='bell'||k==='belloff'){t.disabled=true;try{if(k==='bell')await bellOn();else{await bellOff();toast('Notifications are off')}if($('dlg').open)$('dlg').close();plans()}catch(x){t.disabled=false;oops(x)}return}
+if(k==='bell'||k==='belloff'){const was=t.textContent;t.disabled=true;t.textContent=k==='bell'?'Turning on\u2026':'Turning off\u2026';try{if(k==='bell')await bellOn();else{await bellOff();if($('dlg').open)$('dlg').close();toast('Notifications are off')}plans()}catch(x){oops(x)}t.disabled=false;t.textContent=was;return}
 if(k==='out'){t.disabled=true;return leave()}
 if(k==='ans')return answer(a);
 if(k==='home'){history.replaceState(null,'','/');inv=null;hideInvite();return go(me?'plans':'weekend')}
